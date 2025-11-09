@@ -33,9 +33,10 @@ export default function RecentScans({ scans, onExport }: RecentScansProps) {
     }
     
     const similarity = scan.topMatch.similarity;
-    if (similarity >= 0.85) {
+    // Most matches are 0.6-0.9 range, so adjust thresholds
+    if (similarity >= 0.6) {
       return <CheckCircle2 className="w-10 h-10 text-green-500" />;
-    } else if (similarity >= 0.7) {
+    } else if (similarity >= 0.48) {
       return <AlertTriangle className="w-10 h-10 text-yellow-500" />;
     } else {
       return <XCircle className="w-10 h-10 text-orange-500" />;
@@ -46,8 +47,9 @@ export default function RecentScans({ scans, onExport }: RecentScansProps) {
     if (!scan.topMatch) return 'bg-red-500/10';
     
     const similarity = scan.topMatch.similarity;
-    if (similarity >= 0.85) return 'bg-green-500/10';
-    if (similarity >= 0.7) return 'bg-yellow-500/10';
+    // Match the same thresholds as icons
+    if (similarity >= 0.6) return 'bg-green-500/10';
+    if (similarity >= 0.48) return 'bg-yellow-500/10';
     return 'bg-orange-500/10';
   };
 

@@ -68,3 +68,19 @@ export const healthCheck = async (): Promise<HealthResponse> => {
   const response = await apiClient.get<HealthResponse>('/health');
   return response.data;
 };
+
+export interface TrainingResponse {
+  status: string;
+  output?: string;
+  error?: string;
+}
+
+export const runPreprocessing = async (): Promise<TrainingResponse> => {
+  const response = await apiClient.post<TrainingResponse>('/training/preprocess');
+  return response.data;
+};
+
+export const runEmbedding = async (): Promise<TrainingResponse> => {
+  const response = await apiClient.post<TrainingResponse>('/training/embed');
+  return response.data;
+};

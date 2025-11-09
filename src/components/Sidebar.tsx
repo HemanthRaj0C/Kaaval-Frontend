@@ -31,7 +31,7 @@ export default function Sidebar({ dbStats }: SidebarProps) {
 
   const menuItems = [
     { icon: Home, label: 'Dashboard', href: '/', badge: null },
-    { icon: Scan, label: 'Facial Recognition', href: '/', badge: 'AI' },
+    { icon: Scan, label: 'Facial Recognition', href: '/recognition', badge: 'AI' },
     { icon: Database, label: 'Database Browser', href: '/database', badge: dbStats?.embeddings || 0 },
     { icon: Brain, label: 'Model Training', href: '/training', badge: 'Beta' },
     { icon: FileText, label: 'Reports & Logs', href: '/reports', badge: null },
