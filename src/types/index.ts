@@ -1,6 +1,7 @@
 export interface MatchResult {
   filename: string;
   similarity: number;
+  imageUrl?: string;
 }
 
 export interface ScanHistory {

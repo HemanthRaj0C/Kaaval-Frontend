@@ -3,6 +3,12 @@ import axios from 'axios';
 // API Configuration
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
+// Utility function to get full image URL
+export const getImageUrl = (imageUrl?: string): string | null => {
+  if (!imageUrl) return null;
+  return `${API_BASE_URL}${imageUrl}`;
+};
+
 // API Client
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -15,6 +21,7 @@ export const apiClient = axios.create({
 export interface MatchResult {
   filename: string;
   similarity: number;
+  imageUrl?: string;
 }
 
 export interface MatchResponse {
