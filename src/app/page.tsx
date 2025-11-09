@@ -1,68 +1,156 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Scan, Shield, Zap } from 'lucide-react';
+import { Scan, Shield, Zap, Download } from 'lucide-react';
+import toast, { Toaster } from 'react-hot-toast';
+import Sidebar from '@/components/Sidebar';
 import FileUpload from '@/components/FileUpload';
 import StatsCards from '@/components/StatsCards';
 import ResultsDisplay from '@/components/ResultsDisplay';
-import { matchFace } from '@/lib/api';
-import { MatchResult } from '@/types';
+import WebcamCapture from '@/components/WebcamCapture';
+import RecentScans from '@/components/RecentScans';
+import LoadingSkeleton from '@/components/LoadingSkeleton';
+import { matchFace, getStats } from '@/lib/api';
+import { MatchResult, ScanHistory } from '@/types';
 
 export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
   const [matches, setMatches] = useState<MatchResult[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [todayScans, setTodayScans] = useState(247);
+  const [recentScans, setRecentScans] = useState<ScanHistory[]>([]);
+  const [dbStats, setDbStats] = useState<any>(null);
+
+  // Load stats and recent scans
+  useEffect(() => {
+    const saved = localStorage.getItem('recentScans');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      setRecentScans(parsed.map((scan: any) => ({
+        ...scan,
+        timestamp: new Date(scan.timestamp),
+      })));
+    }
+
+    // Fetch database stats
+    getStats().then(setDbStats).catch(console.error);
+  }, []);
+
+  const saveToHistory = (filename: string, matches: MatchResult[] | null, imageUrl: string) => {
+    const newScan: ScanHistory = {
+      id: Math.random().toString(36).substr(2, 9),
+      timestamp: new Date(),
+      filename,
+      topMatch: matches && matches.length > 0 ? matches[0] : null,
+      imageUrl,
+    };
+
+    const updated = [newScan, ...recentScans].slice(0, 10); // Keep last 10
+    setRecentScans(updated);
+    localStorage.setItem('recentScans', JSON.stringify(updated));
+  };
 
   const handleFileSelect = async (file: File) => {
     setIsLoading(true);
     setError(null);
     setMatches(null);
 
+    // Create preview URL
+    const imageUrl = URL.createObjectURL(file);
+
     try {
+      toast.loading('Analyzing face...', { id: 'match' });
       const result = await matchFace(file);
       
       if (result.error) {
         setError(result.error);
+        toast.error(result.error, { id: 'match' });
+        saveToHistory(file.name, null, imageUrl);
       } else if (result.matches) {
         setMatches(result.matches);
-        // Increment scan count
         setTodayScans(prev => prev + 1);
+        
+        if (result.matches.length > 0) {
+          const topMatch = result.matches[0];
+          const similarity = (topMatch.similarity * 100).toFixed(1);
+          toast.success(`Match found: ${topMatch.filename.replace('.jpg', '')} (${similarity}%)`, { id: 'match', duration: 4000 });
+          saveToHistory(file.name, result.matches, imageUrl);
+        } else {
+          toast('No matches found in database', { id: 'match', icon: '⚠️' });
+          saveToHistory(file.name, null, imageUrl);
+        }
       }
     } catch (err) {
-      setError('Failed to connect to the facial recognition server. Make sure the backend is running.');
+      const errorMsg = 'Failed to connect to the facial recognition server. Make sure the backend is running.';
+      setError(errorMsg);
+      toast.error(errorMsg, { id: 'match', duration: 5000 });
+      saveToHistory(file.name, null, imageUrl);
     } finally {
       setIsLoading(false);
     }
   };
 
+  const handleExport = (scan: ScanHistory) => {
+    const exportData = {
+      scan_id: scan.id,
+      timestamp: scan.timestamp,
+      uploaded_file: scan.filename,
+      match: scan.topMatch ? {
+        id: scan.topMatch.filename.replace('.jpg', ''),
+        similarity: scan.topMatch.similarity,
+        confidence: `${(scan.topMatch.similarity * 100).toFixed(2)}%`,
+      } : null,
+    };
+
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `face-match-${scan.id}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    toast.success('Results exported successfully');
+  };
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-gray-800">
-      {/* Header */}
-      <header className="border-b border-gray-800 bg-gray-900/50 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+    <div className="flex min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-gray-800">
+      <Toaster 
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: '#1f2937',
+            color: '#fff',
+            border: '1px solid #374151',
+          },
+          success: {
+            iconTheme: {
+              primary: '#10b981',
+              secondary: '#fff',
+            },
+          },
+          error: {
+            iconTheme: {
+              primary: '#ef4444',
+              secondary: '#fff',
+            },
+          },
+        }}
+      />
+      <Sidebar dbStats={dbStats} />
+      
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col">
+        {/* Header */}
+        <header className="border-b border-gray-800 bg-gray-900/50 backdrop-blur-sm">
+          <div className="max-w-7xl mx-auto px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-purple-600 rounded-lg flex items-center justify-center">
-                <Shield className="w-6 h-6 text-white" />
-              </div>
               <div>
                 <h1 className="text-xl font-bold text-white">AI Facial Recognition</h1>
                 <p className="text-xs text-gray-400">Advanced Identity Verification System</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-6 text-sm">
-              <div className="flex items-center gap-2 text-gray-400">
-                <Shield className="w-4 h-4" />
-                <span>Government Grade</span>
-              </div>
-              <div className="flex items-center gap-2 text-gray-400">
-                <Zap className="w-4 h-4" />
-                <span>Real-time Processing</span>
-              </div>
-              <div className="flex items-center gap-2 text-green-500">
-                <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                <span>98.5% Accuracy</span>
               </div>
             </div>
           </div>
@@ -84,22 +172,16 @@ export default function Home() {
           </p>
         </div>
 
-        {/* Stats */}
-        <div className="mb-8">
-          <StatsCards
-            todayScans={todayScans}
-            accuracyRate={98.7}
-            databaseSize="2.4M"
-          />
-        </div>
-
         {/* Upload Section */}
         <div className="bg-gray-800/30 border border-gray-700 rounded-lg p-8 mb-6">
-          <div className="flex items-center gap-2 mb-6">
-            <div className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center">
-              <Scan className="w-5 h-5 text-purple-400" />
+          <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center">
+                <Scan className="w-5 h-5 text-purple-400" />
+              </div>
+              <h3 className="text-xl font-semibold text-white">Face Capture & Recognition</h3>
             </div>
-            <h3 className="text-xl font-semibold text-white">Face Capture & Recognition</h3>
+            <WebcamCapture onCapture={handleFileSelect} isLoading={isLoading} />
           </div>
           <p className="text-sm text-gray-400 mb-6">
             Upload an image or use live camera to capture and analyze facial features
@@ -108,43 +190,58 @@ export default function Home() {
         </div>
 
         {/* Results */}
-        {(matches || error) && (
-          <div className="mb-6">
+        {isLoading && <LoadingSkeleton />}
+        {!isLoading && (matches || error) && (
+          <div className="mb-6 animate-fadeIn">
             <ResultsDisplay matches={matches} error={error} />
           </div>
         )}
 
-        {/* Info Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-8">
-          <div className="bg-gray-800/30 border border-gray-700 rounded-lg p-6">
-            <div className="w-12 h-12 bg-purple-500/20 rounded-lg flex items-center justify-center mb-4">
-              <Shield className="w-6 h-6 text-purple-400" />
+        {/* Recent Scans */}
+        {recentScans.length > 0 && (
+          <div className="mb-6">
+            <RecentScans scans={recentScans} onExport={handleExport} />
+            <div className="mt-4 flex justify-end">
+              <button
+                onClick={() => {
+                  const exportData = {
+                    export_date: new Date().toISOString(),
+                    total_scans: recentScans.length,
+                    scans: recentScans.map(scan => ({
+                      id: scan.id,
+                      timestamp: scan.timestamp,
+                      uploaded_file: scan.filename,
+                      match: scan.topMatch ? {
+                        id: scan.topMatch.filename.replace('.jpg', ''),
+                        similarity: scan.topMatch.similarity,
+                        confidence: `${(scan.topMatch.similarity * 100).toFixed(2)}%`,
+                      } : null,
+                    })),
+                  };
+                  
+                  const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `all-face-matches-${Date.now()}.json`;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  URL.revokeObjectURL(url);
+                  
+                  toast.success(`Exported ${recentScans.length} scan results`);
+                }}
+                className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                <span>Export All Results</span>
+              </button>
             </div>
-            <h3 className="text-lg font-semibold text-white mb-2">Government Grade</h3>
-            <p className="text-sm text-gray-400">
-              Enterprise-level security and accuracy for critical identity verification
-            </p>
           </div>
-          <div className="bg-gray-800/30 border border-gray-700 rounded-lg p-6">
-            <div className="w-12 h-12 bg-green-500/20 rounded-lg flex items-center justify-center mb-4">
-              <Target className="w-6 h-6 text-green-400" />
-            </div>
-            <h3 className="text-lg font-semibold text-white mb-2">98.5% Accuracy</h3>
-            <p className="text-sm text-gray-400">
-              State-of-the-art AI models trained on millions of verified identities
-            </p>
-          </div>
-          <div className="bg-gray-800/30 border border-gray-700 rounded-lg p-6">
-            <div className="w-12 h-12 bg-blue-500/20 rounded-lg flex items-center justify-center mb-4">
-              <Zap className="w-6 h-6 text-blue-400" />
-            </div>
-            <h3 className="text-lg font-semibold text-white mb-2">Real-time Processing</h3>
-            <p className="text-sm text-gray-400">
-              Lightning-fast facial analysis and database matching in milliseconds
-            </p>
-          </div>
-        </div>
-      </main>
+        )}
+
+        </main>
+      </div>
     </div>
   );
 }

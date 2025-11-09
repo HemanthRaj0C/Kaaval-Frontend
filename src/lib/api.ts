@@ -22,6 +22,24 @@ export interface MatchResponse {
   error?: string;
 }
 
+export interface DatabaseStats {
+  embeddings: number;
+  aligned_faces: number;
+  raw_images: number;
+  total_database: number;
+}
+
+export interface DatabaseFilesResponse {
+  files: string[];
+  total: number;
+}
+
+export interface HealthResponse {
+  status: string;
+  model: string;
+  embedding_dim: number;
+}
+
 // API Functions
 export const matchFace = async (file: File): Promise<MatchResponse> => {
   const formData = new FormData();
@@ -34,4 +52,19 @@ export const matchFace = async (file: File): Promise<MatchResponse> => {
     console.error('API Error:', error);
     throw new Error('Failed to connect to the facial recognition server');
   }
+};
+
+export const getStats = async (): Promise<DatabaseStats> => {
+  const response = await apiClient.get<DatabaseStats>('/stats');
+  return response.data;
+};
+
+export const getDatabaseFiles = async (limit: number = 50): Promise<DatabaseFilesResponse> => {
+  const response = await apiClient.get<DatabaseFilesResponse>(`/database/files?limit=${limit}`);
+  return response.data;
+};
+
+export const healthCheck = async (): Promise<HealthResponse> => {
+  const response = await apiClient.get<HealthResponse>('/health');
+  return response.data;
 };
